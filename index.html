@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thử Thách Phát Âm: Minimal Pairs</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <style>
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: #0d1117;
+            background-image: radial-gradient(at 0% 0%, hsla(190, 95%, 50%, 0.2) 0px, transparent 50%), radial-gradient(at 100% 100%, hsla(270, 85%, 60%, 0.2) 0px, transparent 50%);
+            color: #e0e0e0;
+        }
+
+        .card-container {
+            perspective: 1000px;
+        }
+
+        .card {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            transition: transform 0.8s;
+            cursor: default;
+        }
+
+        .card.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 1rem;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2);
+        }
+
+        .card-front {
+            background: rgba(20, 25, 40, 0.7);
+            border: 2px solid #22d3ee;
+            box-shadow: 0 0 15px rgba(34, 211, 238, 0.3);
+            backdrop-filter: blur(5px);
+        }
+
+        .card-back {
+            background: rgba(14, 22, 48, 0.8);
+            border: 2px solid #c084fc;
+            transform: rotateY(180deg);
+            backdrop-filter: blur(5px);
+        }
+
+        .btn {
+            transition: all 0.3s ease;
+        }
+        .btn:hover {
+            transform: translateY(-2px);
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: translateY(0);
+        }
+        
+        #fireworks-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -1;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+    <canvas id="fireworks-canvas"></canvas>
+
+    <div class="w-full max-w-4xl mx-auto text-center p-6 md:p-8 bg-black bg-opacity-40 rounded-2xl shadow-2xl backdrop-filter backdrop-blur-lg border border-gray-700">
+        
+        <header class="mb-8">
+            <h1 class="text-3xl md:text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-fuchsia-500">Thử Thách Phát Âm: Minimal Pairs</h1>
+            <p class="text-gray-300 mt-2">Nhận diện các cặp từ có phát âm gần giống nhau.</p>
+        </header>
+
+        <main>
+            <!-- Card Display -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-8 mb-8 h-48">
+                <div class="card-container">
+                    <div id="card1" class="card">
+                        <div class="card-face card-front">
+                            <span class="text-2xl font-semibold text-cyan-300">Thẻ 1</span>
+                        </div>
+                        <div class="card-face card-back">
+                            <p id="word1" class="text-4xl md:text-5xl font-bold"></p>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-container">
+                    <div id="card2" class="card">
+                        <div class="card-face card-front">
+                             <span class="text-2xl font-semibold text-purple-300">Thẻ 2</span>
+                        </div>
+                        <div class="card-face card-back">
+                            <p id="word2" class="text-4xl md:text-5xl font-bold"></p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Main Action Button -->
+            <div id="start-container" class="mb-6">
+                <button id="flipButton" class="w-full md:w-1/2 mx-auto py-3 px-6 text-lg font-semibold text-white rounded-lg btn bg-cyan-600 hover:bg-cyan-500 shadow-lg shadow-cyan-500/30">
+                    Lật thẻ
+                </button>
+            </div>
+
+            <!-- Answer Buttons -->
+            <div id="answer-container" class="hidden mb-6">
+                <p class="mb-4 text-lg">Đây có phải là một cặp tối thiểu (minimal pair) không?</p>
+                <div class="flex flex-col sm:flex-row justify-center gap-4">
+                    <button id="isPairButton" class="py-3 px-6 text-lg font-semibold text-white rounded-lg btn bg-teal-500 hover:bg-teal-400 shadow-lg shadow-teal-500/30">Đúng vậy</button>
+                    <button id="notPairButton" class="py-3 px-6 text-lg font-semibold text-white rounded-lg btn bg-rose-600 hover:bg-rose-500 shadow-lg shadow-rose-500/30">Không phải</button>
+                </div>
+            </div>
+            
+            <!-- Result Display -->
+            <div id="result-container" class="min-h-[150px] p-4 rounded-lg mt-4 flex flex-col justify-center items-center transition-all duration-300">
+                <p id="result-message" class="text-xl font-semibold"></p>
+                <p id="correct-answer" class="text-lg mt-2 leading-relaxed"></p>
+                <button id="nextRoundButton" class="hidden mt-4 py-2 px-8 text-md font-semibold text-white rounded-lg btn bg-indigo-600 hover:bg-indigo-500 shadow-lg shadow-indigo-500/30">
+                    Tiếp tục
+                </button>
+            </div>
+
+        </main>
+        
+        <footer class="mt-8 pt-6 border-t border-gray-700">
+            <h2 class="text-xl font-semibold text-cyan-300 mb-2">Minimal Pair là gì?</h2>
+            <p class="text-gray-400 max-w-3xl mx-auto text-left md:text-center text-sm">
+                Minimal pair (cặp tối thiểu) là hai từ có cách phát âm gần như hoàn toàn giống nhau, chỉ khác biệt ở duy nhất một âm vị (phoneme).
+            </p>
+        </footer>
+    </div>
+
+    <script>
+        // --- DATA ---
+        const minimalPairsData = [
+            { w1: 'thigh', w2: 'thy', pair: true },
+            { w1: 'breath', w2: 'breathe', pair: true },
+            { w1: 'ether', w2: 'either', pair: true },
+            { w1: 'cheep', w2: 'jeep', pair: true },
+            { w1: 'chin', w2: 'gin', pair: true },
+            { w1: 'choke', w2: 'joke', pair: true },
+            { w1: 'rich', w2: 'ridge', pair: true },
+            { w1: 'sip', w2: 'ship', pair: true },
+            { w1: 'sell', w2: 'shell', pair: true },
+            { w1: 'suit', w2: 'shoot', pair: true },
+            { w1: 'mass', w2: 'mash', pair: true },
+            { w1: 'sink', w2: 'think', pair: true },
+            { w1: 'sought', w2: 'thought', pair: true },
+            { w1: 'shop', w2: 'chop', pair: true },
+            { w1: 'share', w2: 'chair', pair: true },
+            { w1: 'shoes', w2: 'choose', pair: true },
+            { w1: 'wash', w2: 'watch', pair: true },
+            { w1: 'cash', w2: 'catch', pair: true }
+        ];
+
+        const allWords = [...new Set(minimalPairsData.flatMap(p => [p.w1, p.w2]))];
+
+        // --- DOM ELEMENTS ---
+        const card1 = document.getElementById('card1');
+        const card2 = document.getElementById('card2');
+        const word1El = document.getElementById('word1');
+        const word2El = document.getElementById('word2');
+        const flipButton = document.getElementById('flipButton');
+        const startContainer = document.getElementById('start-container');
+        const answerContainer = document.getElementById('answer-container');
+        const isPairButton = document.getElementById('isPairButton');
+        const notPairButton = document.getElementById('notPairButton');
+        const resultContainer = document.getElementById('result-container');
+        const resultMessageEl = document.getElementById('result-message');
+        const correctAnswerEl = document.getElementById('correct-answer');
+        const nextRoundButton = document.getElementById('nextRoundButton');
+
+        // --- GAME STATE ---
+        let currentPair = {};
+        let isFlipping = false;
+
+        // --- SOUND & VISUALS ---
+        const synth = new Tone.PolySynth(Tone.Synth).toDestination();
+        const canvas = document.getElementById('fireworks-canvas');
+        const ctx = canvas.getContext('2d');
+        let fireworks = [];
+
+        function setupCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', setupCanvas);
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.color = color;
+                this.size = Math.random() * 3 + 1;
+                this.alpha = 1;
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 5 + 1;
+                this.vx = Math.cos(angle) * speed;
+                this.vy = Math.sin(angle) * speed;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.alpha -= 0.02;
+            }
+            draw() {
+                ctx.globalAlpha = this.alpha;
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function createFirework(x, y) {
+            const colors = ['#22d3ee', '#c084fc', '#4ade80', '#facc15', '#f472b6'];
+            const color = colors[Math.floor(Math.random() * colors.length)];
+            for (let i = 0; i < 50; i++) {
+                fireworks.push(new Particle(x, y, color));
+            }
+        }
+
+        function animateFireworks() {
+            ctx.globalAlpha = 0.1;
+            ctx.fillStyle = '#0d1117';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.globalAlpha = 1;
+            
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                fireworks[i].update();
+                fireworks[i].draw();
+                if (fireworks[i].alpha <= 0) {
+                    fireworks.splice(i, 1);
+                }
+            }
+            requestAnimationFrame(animateFireworks);
+        }
+
+        function triggerSuccess() {
+            const now = Tone.now();
+            synth.triggerAttackRelease("C4", "8n", now);
+            synth.triggerAttackRelease("E4", "8n", now + 0.2);
+            synth.triggerAttackRelease("G4", "8n", now + 0.4);
+            createFirework(canvas.width * 0.25, canvas.height * 0.5);
+            setTimeout(() => createFirework(canvas.width * 0.75, canvas.height * 0.5), 300);
+        }
+
+        // --- GAME LOGIC ---
+        function findMinimalPairForWord(word) {
+            const pair = minimalPairsData.find(p => p.w1 === word || p.w2 === word);
+            return pair ? (pair.w1 === word ? pair.w2 : pair.w1) : null;
+        }
+        
+        function getRandomPair() {
+            // 50% chance to get a true minimal pair
+            if (Math.random() > 0.5) {
+                return { ...minimalPairsData[Math.floor(Math.random() * minimalPairsData.length)] };
+            } else {
+                // Create a non-pair from the original list
+                let w1, w2;
+                let isPair = true;
+                let attempts = 0;
+                
+                while(isPair && attempts < 50) {
+                    w1 = allWords[Math.floor(Math.random() * allWords.length)];
+                    w2 = allWords[Math.floor(Math.random() * allWords.length)];
+
+                    if (w1 === w2) continue;
+
+                    const isAccidentalPair = minimalPairsData.some(p => 
+                        (p.w1 === w1 && p.w2 === w2) || (p.w1 === w2 && p.w2 === w1)
+                    );
+
+                    if (!isAccidentalPair) {
+                        isPair = false;
+                    }
+                    attempts++;
+                }
+                
+                return { w1, w2, pair: false };
+            }
+        }
+
+        function resetCards() {
+            card1.classList.remove('is-flipped');
+            card2.classList.remove('is-flipped');
+            isFlipping = false;
+        }
+
+        function resetGame() {
+            resetCards();
+            setTimeout(() => {
+                word1El.textContent = '';
+                word2El.textContent = '';
+                resultMessageEl.textContent = '';
+                correctAnswerEl.textContent = '';
+                resultContainer.classList.remove('bg-teal-500/20', 'bg-rose-500/20');
+                resultMessageEl.classList.remove('text-teal-300', 'text-rose-300');
+                
+                nextRoundButton.classList.add('hidden');
+                startContainer.classList.remove('hidden');
+                flipButton.textContent = 'Lật thẻ';
+                answerContainer.classList.add('hidden');
+                isPairButton.disabled = false;
+                notPairButton.disabled = false;
+            }, 800);
+        }
+
+        function handleFlip() {
+            if (isFlipping) return;
+            isFlipping = true;
+            
+            currentPair = getRandomPair();
+            
+            if (Math.random() > 0.5) {
+                word1El.textContent = currentPair.w1;
+                word2El.textContent = currentPair.w2;
+            } else {
+                word1El.textContent = currentPair.w2;
+                word2El.textContent = currentPair.w1;
+            }
+
+            card1.classList.add('is-flipped');
+            card2.classList.add('is-flipped');
+            
+            startContainer.classList.add('hidden');
+            answerContainer.classList.remove('hidden');
+        }
+
+        function handleAnswer(userThinksIsPair) {
+            isPairButton.disabled = true;
+            notPairButton.disabled = true;
+
+            const isCorrect = userThinksIsPair === currentPair.pair;
+            const displayedWord1 = word1El.textContent;
+            const displayedWord2 = word2El.textContent;
+
+            if (isCorrect) {
+                resultMessageEl.textContent = 'Chính xác!';
+                resultContainer.classList.add('bg-teal-500/20');
+                resultMessageEl.classList.add('text-teal-300');
+                triggerSuccess();
+
+                if (!currentPair.pair) {
+                    const pairForW1 = findMinimalPairForWord(displayedWord1);
+                    const pairForW2 = findMinimalPairForWord(displayedWord2);
+                    let answerText = '';
+                    if (pairForW1) {
+                        answerText += `Cặp đúng cho "${displayedWord1}" là "${pairForW1}".<br>`;
+                    }
+                    if (pairForW2) {
+                         answerText += `Cặp đúng cho "${displayedWord2}" là "${pairForW2}".`;
+                    }
+                    correctAnswerEl.innerHTML = answerText.trim() || `"${displayedWord1}" và "${displayedWord2}" không phải là một cặp tối thiểu.`;
+                }
+            } else {
+                resultMessageEl.textContent = 'Không đúng rồi!';
+                resultContainer.classList.add('bg-rose-500/20');
+                resultMessageEl.classList.add('text-rose-300');
+                if (currentPair.pair) {
+                    correctAnswerEl.textContent = `"${displayedWord1}" và "${displayedWord2}" LÀ một cặp tối thiểu.`;
+                } else {
+                    correctAnswerEl.textContent = `Đây KHÔNG phải là một cặp tối thiểu.`;
+                }
+            }
+            
+            nextRoundButton.classList.remove('hidden');
+        }
+
+        // --- EVENT LISTENERS ---
+        flipButton.addEventListener('click', handleFlip);
+        nextRoundButton.addEventListener('click', resetGame);
+        isPairButton.addEventListener('click', () => handleAnswer(true));
+        notPairButton.addEventListener('click', () => handleAnswer(false));
+
+        // --- INITIALIZATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            setupCanvas();
+            animateFireworks();
+        });
+    </script>
+</body>
+</html>
